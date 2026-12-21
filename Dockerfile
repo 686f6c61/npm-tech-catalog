@@ -1,28 +1,15 @@
-FROM node:22-alpine AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /app
-
-# Build-time public identifier de GlitchTip. Lo recibimos desde Coolify
-# y lo usamos para sustituir el placeholder en demo/index.html.
+COPY demo/package*.json ./
+RUN npm ci
+COPY demo/build.js demo/index.html demo/telemetry.js ./
 ARG GLITCHTIP_DSN=
-ENV GLITCHTIP_DSN=$GLITCHTIP_DSN
+RUN GLITCHTIP_DSN="$GLITCHTIP_DSN" npm run build
 
-COPY . .
-WORKDIR /app/demo
-RUN npm install
-RUN node build.js
-RUN if [ -n "$GLITCHTIP_DSN" ]; then \
-      sed -i "s|__GLITCHTIP_DSN__|$GLITCHTIP_DSN|g" index.html; \
-    fi
-
-FROM nginx/nginx-unprivileged:alpine
-USER root
-COPY --from=build --chown=nginx:nginx /app/demo/ /usr/share/nginx/html/
-RUN printf 'server {\n  listen 8080;\n  listen [::]:8080;\n  server_name _;\n  root /usr/share/nginx/html;\n  index index.html;\n  server_tokens off;\n  gzip on;\n  gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript image/svg+xml;\n  location / {\n    try_files $uri $uri/ /index.html;\n  }\n  add_header X-Frame-Options "SAMEORIGIN" always;\n  add_header X-Content-Type-Options "nosniff" always;\n}\n' > /etc/nginx/conf.d/default.conf \
-    && chown nginx:nginx /etc/nginx/conf.d/default.conf \
-    && chmod 644 /etc/nginx/conf.d/default.conf \
-    && chmod -R a+rX /usr/share/nginx/html
+FROM nginx/nginx-unprivileged:alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5
+COPY --from=build --chown=nginx:nginx /app/dist/ /usr/share/nginx/html/
+COPY --chown=nginx:nginx default.conf /etc/nginx/conf.d/default.conf
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1
-CMD ["nginx", "-g", "daemon off;"]
+  CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1

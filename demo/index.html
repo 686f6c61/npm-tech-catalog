@@ -1,28 +1,11 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Demo - @sparring/tech-catalog</title>
-    <!--
-      GlitchTip browser SDK. La DSN se inyecta en build sustituyendo el
-      placeholder __GLITCHTIP_DSN__ desde el Dockerfile (sed). Si queda
-      vacia, el SDK no se inicializa.
-    -->
-    <script src="https://browser.sentry-cdn.com/8.45.0/bundle.min.js" crossorigin="anonymous"></script>
-    <script>
-      (function () {
-        var dsn = '__GLITCHTIP_DSN__';
-        if (window.Sentry && dsn && dsn.indexOf('__') === -1) {
-          window.Sentry.init({
-            dsn: dsn,
-            release: 'npm-tech-catalog',
-            environment: 'production',
-            tracesSampleRate: 0.01,
-          });
-        }
-      })();
-    </script>
+    <meta name="description" content="Browse the technology catalog and try keyboard-friendly, typo-tolerant search.">
+    <!-- OPTIONAL_TELEMETRY -->
     <style>
         * {
             margin: 0;
@@ -301,6 +284,14 @@
             gap: 20px;
             flex-wrap: wrap;
         }
+        @media (max-width: 400px) {
+            body { padding: 12px; }
+            .header, .demo-section, .footer { padding: 16px; }
+            .header h1 { font-size: 24px; overflow-wrap: anywhere; }
+            .demo-section h2 { font-size: 18px; }
+            .tech-item { gap: 8px; }
+            .tech-item > span { min-width: 0; overflow-wrap: anywhere; }
+        }
     </style>
 </head>
 <body>
@@ -335,8 +326,9 @@
                 </svg>
                 AUTOCOMPLETE DEMO
             </h2>
-            <p style="color: #666; margin-bottom: 15px; font-size: 14px;">TYPE TO SEARCH TECHNOLOGIES (WITH TYPO TOLERANCE)</p>
-            <input type="text" class="search-box" id="searchInput" placeholder="TRY: RECAT, JAVASCRPT, PHYTON...">
+            <label for="searchInput" style="display: block; color: #666; margin-bottom: 15px; font-size: 14px;">TYPE TO SEARCH TECHNOLOGIES (WITH TYPO TOLERANCE)</label>
+            <input type="search" maxlength="80" aria-describedby="searchStatus" class="search-box" id="searchInput" placeholder="TRY: RECAT, JAVASCRPT, PHYTON...">
+            <p id="searchStatus" role="status">Enter at least 2 characters.</p>
             <div class="autocomplete-results" id="autocompleteResults"></div>
         </div>
 
@@ -355,14 +347,14 @@
 
         <!-- ALL TECHNOLOGIES -->
         <div class="demo-section">
-            <h2>
+            <h2 id="technologiesHeading">
                 <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
                     <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
                 </svg>
                 ALL TECHNOLOGIES
             </h2>
-            <div class="tech-list" id="techList">
+            <div class="tech-list" id="techList" tabindex="0" role="region" aria-labelledby="technologiesHeading">
                 <div class="loading">LOADING TECHNOLOGIES...</div>
             </div>
         </div>
@@ -416,60 +408,57 @@
             `;
         }
 
+        function el(className, value) {
+            const node = document.createElement('div');
+            node.className = className;
+            if (value !== undefined) node.textContent = value;
+            return node;
+        }
+
         // LOAD CATEGORIES
         function loadCategories() {
             const categories = getCategories();
             const categoriesContainer = document.getElementById('categories');
 
-            categoriesContainer.innerHTML = categories.map(category => {
-                const count = getCountByCategory(category);
-                return `
-                    <div class="category-card">
-                        <div class="category-name">${category}</div>
-                        <div class="category-count">${count}</div>
-                    </div>
-                `;
-            }).join('');
+            categoriesContainer.replaceChildren(...categories.map(category => {
+                const card = el('category-card');
+                card.append(el('category-name', category), el('category-count', getCountByCategory(category)));
+                return card;
+            }));
         }
 
-        // LOAD ALL TECHNOLOGIES
         function loadAllTechnologies() {
             const technologies = getTechnologies();
-            const techListContainer = document.getElementById('techList');
-
-            techListContainer.innerHTML = technologies.map(tech => `
-                <div class="tech-item">
-                    <span>${tech.nombre}</span>
-                    <span class="badge">${tech.tipo}</span>
-                </div>
-            `).join('');
+            const fragment = document.createDocumentFragment();
+            for (const tech of technologies) {
+                const item = el('tech-item');
+                const name = document.createElement('span');
+                const badge = document.createElement('span');
+                name.textContent = tech.nombre;
+                badge.className = 'badge';
+                badge.textContent = tech.tipo;
+                item.append(name, badge);
+                fragment.append(item);
+            }
+            document.getElementById('techList').replaceChildren(fragment);
         }
 
-        // AUTOCOMPLETE
         const searchInput = document.getElementById('searchInput');
         const autocompleteResults = document.getElementById('autocompleteResults');
-
-        searchInput.addEventListener('input', (e) => {
-            const value = e.target.value.trim();
-
-            if (value.length < 2) {
-                autocompleteResults.innerHTML = '';
-                return;
-            }
-
+        const status = document.getElementById('searchStatus');
+        searchInput.addEventListener('input', () => {
+            const value = searchInput.value.trim();
             const suggestions = autocomplete(value, 12);
-
-            if (suggestions.length === 0) {
-                autocompleteResults.innerHTML = '<div class="no-results">NO RESULTS FOUND</div>';
-                return;
-            }
-
-            autocompleteResults.innerHTML = suggestions.map(tech => `
-                <div class="tech-card">
-                    <div class="tech-name">${tech.nombre}</div>
-                    <div class="tech-type">${tech.tipo}</div>
-                </div>
-            `).join('');
+            status.textContent = value.length < 2
+                ? 'Enter at least 2 characters.'
+                : suggestions.length > 0
+                    ? `Showing ${suggestions.length} suggestions.`
+                    : 'No results found.';
+            autocompleteResults.replaceChildren(...suggestions.map(tech => {
+                const card = el('tech-card');
+                card.append(el('tech-name', tech.nombre), el('tech-type', tech.tipo));
+                return card;
+            }));
         });
 
         // INITIALIZE

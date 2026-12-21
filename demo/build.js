@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { build } from 'esbuild';
 
 // Read the NPM package
 const pkg = await import('@sparring/tech-catalog');
@@ -31,20 +32,19 @@ export function getStatistics() {
 }
 
 export function autocomplete(query, limit = 10) {
-  if (!query || query.length < 2) return [];
+  if (!query || query.length < 2 || query.length > 80 || limit < 1) return [];
 
   const q = query.toLowerCase();
-  const results = [];
+  const exact = [], partial = [], fuzzy = [];
 
   for (const tech of catalog) {
     const name = tech.nombre.toLowerCase();
-    if (name.includes(q) || levenshtein(name, q) <= 2) {
-      results.push(tech);
-      if (results.length >= limit) break;
-    }
+    if (name === q) exact.push(tech);
+    else if (name.includes(q)) partial.push(tech);
+    else if (Math.abs(name.length - q.length) <= 2 && levenshtein(name, q) <= 2) fuzzy.push(tech);
   }
 
-  return results;
+  return [...exact, ...partial, ...fuzzy].slice(0, limit);
 }
 
 export function getCategories() {
@@ -84,5 +84,22 @@ function levenshtein(a, b) {
 }
 `;
 
-writeFileSync('./catalog.js', bundle);
-console.log('✅ Bundle created: catalog.js');
+mkdirSync('dist', { recursive: true });
+const dsn = process.env.GLITCHTIP_DSN || '';
+const html = readFileSync('index.html', 'utf8');
+if (dsn) {
+  await build({
+    entryPoints: ['telemetry.js'],
+    outfile: 'dist/telemetry.js',
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    define: { __GLITCHTIP_DSN__: JSON.stringify(dsn) },
+  });
+}
+writeFileSync('dist/catalog.js', bundle);
+writeFileSync('dist/index.html', html.replace(
+  '<!-- OPTIONAL_TELEMETRY -->',
+  dsn ? '<script type="module" src="./telemetry.js"></script>' : '',
+));
+console.log('Demo ready: dist/');

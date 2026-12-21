@@ -3,11 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "npm install && node build.js",
-    "start": "npx http-server . -p ${PORT:-8080} --cors"
+    "build": "node build.js",
+    "start": "http-server dist -p ${PORT:-8080}"
   },
   "dependencies": {
-    "@sparring/tech-catalog": "^1.0.0",
+    "@sentry/browser": "11.29.0",
+    "@sparring/tech-catalog": "1.0.1"
+  },
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.28.2",
     "http-server": "^14.1.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }
